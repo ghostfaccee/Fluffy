@@ -133,7 +133,7 @@ class PostService:
             raise post_exc.InvalidMediaKey()
 
     def _build_attachments(self, author_id: UUID, media_keys: list[str]) -> list[PostAttachment]:
-        if len(media_keys) > 3: # add tests
+        if len(media_keys) > 3:
             raise post_exc.TooManyImages()
         if len(set(media_keys)) != len(media_keys):
             raise post_exc.AttachIdenticalImages()
