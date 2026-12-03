@@ -71,6 +71,7 @@ class PostService:
 
         for media_key in media_keys:
             await PostAttachmentsCacheService.delete_attachment_media_url(media_key)
+            await s3_service.delete_object(media_key)
 
     async def update(self, user_id: UUID, post_id: UUID, data: PostUpdate) -> Post:
         user, post = await self._get_user_and_post(user_id, post_id)
@@ -105,6 +106,7 @@ class PostService:
         await self.uow.commit()
         for media_key in removed_keys:
             await PostAttachmentsCacheService.delete_attachment_media_url(media_key)
+            await s3_service.delete_object(media_key)
         return post
     
     # --- helpers ---
@@ -131,7 +133,7 @@ class PostService:
             raise post_exc.InvalidMediaKey()
 
     def _build_attachments(self, author_id: UUID, media_keys: list[str]) -> list[PostAttachment]:
-        if len(media_keys) > 3:
+        if len(media_keys) > 3: # add tests
             raise post_exc.TooManyImages()
         if len(set(media_keys)) != len(media_keys):
             raise post_exc.AttachIdenticalImages()
