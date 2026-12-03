@@ -35,6 +35,6 @@ class PostAttachment(Base):
     )
 
     attachment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid = True), primary_key = True, default = uuid.uuid4)
-    post_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid = True), ForeignKey('posts.post_id'))
+    post_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid = True), ForeignKey('posts.post_id', ondelete = 'CASCADE'))
     position: Mapped[int] = mapped_column(SmallInteger)
     media_key: Mapped[str | None] = mapped_column(String(500))

@@ -21,6 +21,7 @@ from app.model import Group, GroupMember, GroupMessage
 from app.model import Post
 from app.model import Story
 from app.model import Friendship
+from app.model import PostAttachment
 target_metadata = Base.metadata
 # ===========
 
