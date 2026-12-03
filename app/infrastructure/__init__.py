@@ -4,7 +4,7 @@ from app.infrastructure.login_verification import LoginCodeService, LoginCodeSer
 from app.infrastructure.storage import s3_service
 from app.infrastructure.caching import AvatarUrlCacheService, GroupAvatarUrlCacheService, UserMusicCacheService
 from app.infrastructure.websocket import PubSubService
-from app.infrastructure.caching import CachingService, StoryMediaUrlCacheService, PostMediaUrlCacheService
+from app.infrastructure.caching import CachingService, StoryMediaUrlCacheService, PostAttachmentsCacheService
 
 __all__ = [
     'TokenService', 'TokenServiceReturnValues',
@@ -12,5 +12,5 @@ __all__ = [
     'LoginCodeService', 'LoginCodeServiceReturnValues', 's3_service',
     'AvatarUrlCacheService', 'PubSubService', 'GroupAvatarUrlCacheService',
     'CachingService', 'UserMusicCacheService', 'StoryMediaUrlCacheService',
-    'PostMediaUrlCacheService'
+    'PostAttachmentsCacheService'
 ]

@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 
 from app.core import yaml_settings
-from app.infrastructure import s3_service, PostMediaUrlCacheService
+from app.infrastructure import s3_service, PostAttachmentsCacheService
 from app.repository import UnitOfWork
 from app.schemas import PostCreate, PostUpdate, PostMediaUploadUrl
 from app.exceptions import user as user_exc
@@ -60,24 +60,51 @@ class PostService:
     async def delete(self, user_id: UUID, post_id: UUID) -> None:
         user, post = await self._get_user_and_post(user_id, post_id)
         await self._is_author(user, post)
+
+        media_keys = [
+            item.media_key for item in post.attachments
+            if item.media_key is not None
+        ]
+
         await self.uow.post.delete(post)
         await self.uow.commit()
-    
+
+        for media_key in media_keys:
+            await PostAttachmentsCacheService.delete_attachment_media_url(media_key)
+
     async def update(self, user_id: UUID, post_id: UUID, data: PostUpdate) -> Post:
         user, post = await self._get_user_and_post(user_id, post_id)
         await self._is_author(user, post)
+        removed_keys: set[str] = set()
+
         if 'media_keys' in data.model_fields_set:
-            new_attachments = self._build_attachments(user_id, data.media_keys)
-            old_keys = [item.media_key for item in post.attachments]
-            if old_keys != data.media_keys:
-                post.attachments.clear()
+            desired = self._build_attachments(user_id, data.media_keys)
+            desired_slots = {(item.position, item.media_key) for item in desired}
+
+            old_keys = {item.media_key for item in post.attachments if item.media_key is not None}
+            removed_keys = old_keys - set(data.media_keys)
+
+            obsolete = [
+                item for item in post.attachments
+                if (item.position, item.media_key) not in desired_slots
+            ]
+            for item in obsolete:
+                post.attachments.remove(item)
+            if obsolete:
                 await self.uow.session.flush()
-                post.attachments = new_attachments
-        update_data = data.model_dump(exclude_unset = True, exclude = {'media_keys'})
-        for key, value in update_data.items():
-            setattr(post, key, value)
+            kept_slots = {
+                (item.position, item.media_key) for item in post.attachments
+            }
+            post.attachments.extend(
+                item for item in desired
+                if (item.position, item.media_key) not in kept_slots
+            )
+        for field, value in data.model_dump(exclude_unset = True, exclude = {'media_keys'}).items():
+            setattr(post, field, value)
         post.author = user
         await self.uow.commit()
+        for media_key in removed_keys:
+            await PostAttachmentsCacheService.delete_attachment_media_url(media_key)
         return post
     
     # --- helpers ---

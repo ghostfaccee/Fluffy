@@ -12,7 +12,7 @@ router = APIRouter(prefix = '/posts', tags = ['posts'])
 limiter = RateLimit.get_limiter()
 
 @router.post('/upload-url', response_model = PostMediaUploadResponse, status_code = status.HTTP_200_OK)
-@limiter.limit('15/monute')
+@limiter.limit('15/minute')
 async def upload_media(request: Request, data: PostMediaUploadUrl, current_user_uuid: UUID = Depends(get_current_user_uuid), service: PostService = Depends(get_post_service)) -> PostMediaUploadResponse:
     upload_url, key = await service.generate_media_upload_url(current_user_uuid, data)
     return PostMediaUploadResponse(

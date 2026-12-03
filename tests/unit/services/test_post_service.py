@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.model import User, Post
-from app.infrastructure import s3_service, PostMediaUrlCacheService
+from app.infrastructure import s3_service, PostAttachmentsCacheService
 from app.exceptions import post as post_exc
 from app.exceptions import user as user_exc
 from app.exceptions import s3_storage as s3_storage_exc
