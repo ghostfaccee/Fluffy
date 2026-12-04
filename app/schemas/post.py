@@ -18,6 +18,7 @@ class PostUpdate(BaseModel):
 class PostAttachmentResponse(BaseModel):
     attachment_id: UUID
     position: int
+    media_key: str | None
     media_url: str | None
 
 class PostResponse(BaseModel):

@@ -208,7 +208,14 @@ onBeforeUnmount(() => {
       <h3 class="pp-title">{{ post.title }}</h3>
       <p class="pp-content">{{ post.content }}</p>
 
-      <PostMedia v-if="post.media_url" class="pp-media" :post="post" />
+      <div v-if="post.post_attachments?.length" class="pp-media">
+        <PostMedia
+          v-for="attachment in post.post_attachments"
+          :key="attachment.attachment_id"
+          :post="post"
+          :attachment="attachment"
+        />
+      </div>
 
       <footer v-if="ownProfile" class="pp-actions">
         <button
@@ -329,6 +336,10 @@ onBeforeUnmount(() => {
 }
 
 .pp-media {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+  width: min(100%, 560px);
   margin-top: 14px;
 }
 

@@ -1,9 +1,9 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import PostMedia from './PostMedia.vue'
 import {
   POST_MEDIA_ACCEPT,
-  getPostMediaType,
+  POST_MEDIA_LIMIT,
   postsApi,
   validatePostMedia,
 } from '../api/posts'
@@ -18,34 +18,38 @@ const props = defineProps({
 const emit = defineEmits(['saved', 'cancel'])
 
 const form = reactive({ title: '', content: '' })
-const initial = reactive({ title: '', content: '' })
+const initial = reactive({ title: '', content: '', attachmentIds: [] })
 
+const titleInput = ref(null)
 const picker = ref(null)
 const phase = ref('idle')
 const error = ref('')
 const fileError = ref('')
-const file = ref(null)
-const previewUrl = ref('')
-const uploadedKey = ref(undefined)
-const removePublishedMedia = ref(false)
+const attachments = ref([])
 const uncertainResult = ref(false)
 
 let submission = null
+let replacementTarget = null
 
 const editing = computed(() => Boolean(props.post?.post_id))
-const hasPublishedMedia = computed(() => Boolean(props.post?.media_url))
 const pending = computed(() => phase.value !== 'idle')
 const locked = computed(() => pending.value || uncertainResult.value)
-const previewIsVideo = computed(
-  () => getPostMediaType(file.value)?.startsWith('video/') ?? false,
+const activeAttachments = computed(() => attachments.value.filter((item) => !item.removed))
+const removedAttachments = computed(() => attachments.value.filter((item) => item.removed))
+const freeSlots = computed(() => POST_MEDIA_LIMIT - activeAttachments.value.length)
+const attachmentsChanged = computed(
+  () =>
+    activeAttachments.value.length !== initial.attachmentIds.length ||
+    activeAttachments.value.some(
+      (item, index) => item.file || item.attachment?.attachment_id !== initial.attachmentIds[index],
+    ),
 )
 
 const dirty = computed(
   () =>
     form.title !== initial.title ||
     form.content !== initial.content ||
-    file.value !== null ||
-    removePublishedMedia.value,
+    attachmentsChanged.value,
 )
 
 const valid = computed(
@@ -57,65 +61,136 @@ const valid = computed(
 )
 
 const submitLabel = computed(() => {
-  if (phase.value === 'uploading') return 'Загружаем файл…'
+  if (phase.value === 'uploading') return 'Загружаем вложения…'
   if (phase.value === 'saving') {
     return editing.value ? 'Сохраняем…' : 'Публикуем…'
   }
   return editing.value ? 'Сохранить' : 'Опубликовать'
 })
 
-function clearFile() {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-
-  previewUrl.value = ''
-  file.value = null
-  uploadedKey.value = undefined
+function resetDraft(post) {
+  for (const item of attachments.value) {
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
+  }
+  attachments.value = (post?.post_attachments ?? []).map((attachment) => ({
+    id: attachment.attachment_id,
+    attachment,
+    removed: false,
+  }))
+  replacementTarget = null
   fileError.value = ''
+
+  form.title = post?.title ?? ''
+  form.content = post?.content ?? ''
+  initial.title = form.title
+  initial.content = form.content
+  initial.attachmentIds = attachments.value.map(({ attachment }) => attachment.attachment_id)
 }
 
-function openPicker() {
-  if (locked.value || hasPublishedMedia.value) return
-  picker.value?.click()
+function openPicker(item = null) {
+  if (locked.value || (!item && freeSlots.value <= 0)) return
+
+  replacementTarget = item
+  picker.value.multiple = !item
+  picker.value.click()
 }
 
 function onFileChange(event) {
-  const selected = event.target.files?.[0]
+  const files = Array.from(event.target.files ?? [])
+  const target = replacementTarget
+  replacementTarget = null
   event.target.value = ''
 
-  if (!selected || locked.value || hasPublishedMedia.value) return
+  if (!files.length || locked.value) return
+  if (target && !activeAttachments.value.includes(target)) return
 
-  try {
-    validatePostMedia(selected)
-  } catch (cause) {
-    fileError.value = file.value
-      ? `${cause.message} Предыдущее вложение оставлено.`
-      : cause.message
+  const limit = target ? 1 : freeSlots.value
+  if (files.length > limit) {
+    fileError.value = target
+      ? 'Для замены выберите один файл.'
+      : `Свободных мест: ${limit}. Выберите меньше файлов.`
     return
   }
 
-  clearFile()
-  error.value = ''
-  file.value = selected
-  previewUrl.value = URL.createObjectURL(selected)
-}
-
-function removeAttachment() {
-  if (locked.value) return
-
-  error.value = ''
-
-  if (hasPublishedMedia.value) {
-    removePublishedMedia.value = true
-  } else {
-    clearFile()
+  let types
+  try {
+    types = files.map(validatePostMedia)
+  } catch (cause) {
+    fileError.value = cause.message
+    return
   }
+
+  const previews = files.map((file, index) => ({
+    file,
+    previewUrl: URL.createObjectURL(file),
+    isVideo: types[index].startsWith('video/'),
+    uploadedKey: null,
+  }))
+
+  if (target) {
+    if (target.previewUrl) URL.revokeObjectURL(target.previewUrl)
+    Object.assign(target, previews[0])
+  } else {
+    attachments.value.push(...previews.map((preview) => ({ id: preview.previewUrl, ...preview })))
+  }
+
+  fileError.value = ''
+  error.value = ''
 }
 
-function undoRemoval() {
+function removeAttachment(item) {
+  if (locked.value) return
+  if (item.previewUrl) discardPreview(item)
+
+  if (item.attachment) {
+    item.removed = true
+  } else {
+    attachments.value = attachments.value.filter((entry) => entry !== item)
+  }
+  fileError.value = ''
+  error.value = ''
+}
+
+function discardPreview(item) {
+  URL.revokeObjectURL(item.previewUrl)
+  item.previewUrl = ''
+  item.file = null
+  item.uploadedKey = null
+}
+
+function undoReplacement(item) {
   if (locked.value) return
 
-  removePublishedMedia.value = false
+  discardPreview(item)
+  fileError.value = ''
   error.value = ''
+}
+
+function undoRemoval(item) {
+  if (locked.value || freeSlots.value <= 0) return
+
+  item.removed = false
+  fileError.value = ''
+  error.value = ''
+}
+
+function moveAttachment(index, direction, event) {
+  if (locked.value) return
+
+  const item = activeAttachments.value[index]
+  const neighbor = activeAttachments.value[index + direction]
+  if (!neighbor) return
+
+  const itemIndex = attachments.value.indexOf(item)
+  const neighborIndex = attachments.value.indexOf(neighbor)
+  const reordered = [...attachments.value]
+  reordered[itemIndex] = neighbor
+  reordered[neighborIndex] = item
+  attachments.value = reordered
+  error.value = ''
+
+  const button = event.currentTarget
+  if (document.activeElement === button) nextTick(() => button.focus())
 }
 
 watch(
@@ -126,13 +201,7 @@ watch(
     phase.value = 'idle'
     error.value = ''
     uncertainResult.value = false
-    removePublishedMedia.value = false
-    clearFile()
-
-    form.title = post?.title ?? ''
-    form.content = post?.content ?? ''
-    initial.title = form.title
-    initial.content = form.content
+    resetDraft(post)
   },
   { immediate: true },
 )
@@ -166,30 +235,35 @@ async function submit() {
   if (locked.value || !valid.value) return
   if (editing.value && !dirty.value) return
 
+  const postId = props.post?.post_id
+  const updateAttachments = !postId || attachmentsChanged.value
+  const items = activeAttachments.value
+  if (updateAttachments && items.some((item) => !item.file && !item.attachment?.media_key)) {
+    error.value =
+      'Сервер не передал ключи некоторых вложений. ' +
+      'Обновите страницу или уберите недоступные вложения перед сохранением.'
+    return
+  }
+
   const controller = new AbortController()
   const { signal } = controller
-  const postId = props.post?.post_id
-  const selectedFile = file.value
   const data = { title: form.title, content: form.content }
 
   submission = controller
   error.value = ''
 
   try {
-    if (postId && hasPublishedMedia.value && removePublishedMedia.value) {
-      // postsApi передаст именно media_key: null, а не пропустит поле.
-      data.mediaKey = null
-    } else if (selectedFile && !hasPublishedMedia.value) {
-      if (uploadedKey.value === undefined) {
-        phase.value = 'uploading'
-
-        const key = await postsApi.uploadMedia(selectedFile, { signal })
-        if (signal.aborted) return
-
-        uploadedKey.value = key
+    if (updateAttachments) {
+      for (const item of items) {
+        if (item.file && !item.uploadedKey) {
+          phase.value = 'uploading'
+          const key = await postsApi.uploadMedia(item.file, { signal })
+          if (signal.aborted) return
+          item.uploadedKey = key
+        }
       }
 
-      data.mediaKey = uploadedKey.value
+      data.mediaKeys = items.map((item) => item.file ? item.uploadedKey : item.attachment.media_key)
     }
 
     if (signal.aborted) return
@@ -202,12 +276,7 @@ async function submit() {
 
     if (signal.aborted) return
 
-    form.title = postId ? saved.title : ''
-    form.content = postId ? saved.content : ''
-    initial.title = form.title
-    initial.content = form.content
-    removePublishedMedia.value = false
-    clearFile()
+    resetDraft(postId ? saved : null)
 
     emit('saved', saved)
   } catch (cause) {
@@ -250,9 +319,18 @@ function beforeUnload(event) {
 
 window.addEventListener('beforeunload', beforeUnload)
 
+onMounted(() => {
+  const input = titleInput.value
+  input.focus({ preventScroll: true })
+  // Прокручиваем после вставки редактора, чтобы браузер не удерживал старую позицию списка.
+  requestAnimationFrame(() => {
+    if (document.activeElement === input) input.scrollIntoView({ block: 'center' })
+  })
+})
+
 onBeforeUnmount(() => {
   submission?.abort()
-  clearFile()
+  resetDraft(null)
   window.removeEventListener('beforeunload', beforeUnload)
 })
 </script>
@@ -271,6 +349,7 @@ onBeforeUnmount(() => {
       <label class="post-editor__field">
         <span>Заголовок</span>
         <input
+          ref="titleInput"
           v-model="form.title"
           name="title"
           type="text"
@@ -296,101 +375,153 @@ onBeforeUnmount(() => {
 
       <div class="post-editor__attachment">
         <p class="post-editor__attachment-label">
-          Вложение
-          <span v-if="!hasPublishedMedia" class="post-editor__hint">
-            · необязательно
+          Вложения
+          <span class="post-editor__hint">
+            · {{ activeAttachments.length }} / {{ POST_MEDIA_LIMIT }}
           </span>
         </p>
 
         <input
-          v-if="!hasPublishedMedia"
           ref="picker"
           type="file"
           name="media"
           :accept="POST_MEDIA_ACCEPT"
+          multiple
           hidden
           @change="onFileChange"
         />
 
-        <div v-if="removePublishedMedia" class="post-editor__removal">
-          <p role="status">Вложение будет удалено после сохранения.</p>
-          <button
-            class="post-editor__button post-editor__button--secondary"
-            type="button"
-            @click="undoRemoval"
+        <ol
+          v-if="activeAttachments.length"
+          class="post-editor__attachments"
+          role="list"
+          aria-label="Порядок вложений"
+        >
+          <li
+            v-for="(item, index) in activeAttachments"
+            :key="item.id"
           >
-            Отменить удаление
-          </button>
-        </div>
+            <div class="post-editor__media-frame">
+              <PostMedia
+                v-if="!item.file"
+                class="post-editor__published-media"
+                :post="post"
+                :attachment="item.attachment"
+                :position="index"
+              />
 
-        <template v-else-if="hasPublishedMedia || file">
-          <div class="post-editor__media-frame">
-            <PostMedia
-              v-if="hasPublishedMedia"
-              class="post-editor__published-media"
-              :post="post"
-            />
+              <video
+                v-else-if="item.isVideo"
+                class="post-editor__preview post-editor__preview--video"
+                :src="item.previewUrl"
+                controls
+                playsinline
+                preload="metadata"
+                :aria-label="`Предпросмотр видео: ${item.file.name}`"
+              />
 
-            <video
-              v-else-if="previewIsVideo"
-              :key="`preview-video:${previewUrl}`"
-              class="post-editor__preview post-editor__preview--video"
-              :src="previewUrl"
-              controls
-              playsinline
-              preload="metadata"
-              aria-label="Предпросмотр видео"
-            />
+              <img
+                v-else
+                class="post-editor__preview"
+                :src="item.previewUrl"
+                :alt="`Предпросмотр изображения: ${item.file.name}`"
+              />
 
-            <img
-              v-else
-              :key="`preview-image:${previewUrl}`"
-              class="post-editor__preview"
-              :src="previewUrl"
-              alt="Предпросмотр изображения"
-            />
-
-            <button
-              class="post-editor__remove"
-              type="button"
-              :aria-label="hasPublishedMedia ? 'Удалить вложение из поста' : 'Убрать выбранный файл'"
-              :title="hasPublishedMedia ? 'Удалить вложение из поста' : 'Убрать выбранный файл'"
-              @click="removeAttachment"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
+              <button
+                class="post-editor__remove"
+                type="button"
+                :aria-label="item.attachment
+                  ? `Удалить вложение ${index + 1}`
+                  : `Убрать файл ${item.file.name}`"
+                title="Убрать вложение"
+                @click="removeAttachment(item)"
               >
-                <path
-                  d="m6 6 12 12M18 6 6 18"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                />
-              </svg>
-            </button>
-          </div>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="m6 6 12 12M18 6 6 18"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
 
-          <div v-if="file" class="post-editor__file-row">
-            <span>{{ file.name }}</span>
+            <p v-if="item.file" class="post-editor__file-name">{{ item.file.name }}</p>
+
+            <div class="post-editor__attachment-actions">
+              <button
+                class="post-editor__button post-editor__button--secondary"
+                type="button"
+                :aria-label="`Заменить вложение ${index + 1}`"
+                @click="openPicker(item)"
+              >
+                Заменить
+              </button>
+              <button
+                v-if="item.attachment && item.file"
+                class="post-editor__button post-editor__button--secondary"
+                type="button"
+                :aria-label="`Отменить замену вложения ${index + 1}`"
+                @click="undoReplacement(item)"
+              >
+                Отменить замену
+              </button>
+            </div>
+
+            <div v-if="activeAttachments.length > 1" class="post-editor__attachment-actions">
+              <span class="post-editor__position">{{ index + 1 }} / {{ activeAttachments.length }}</span>
+              <button
+                class="post-editor__button post-editor__button--secondary"
+                type="button"
+                :aria-disabled="index === 0"
+                :aria-label="`Переместить вложение ${index + 1} раньше`"
+                @click="moveAttachment(index, -1, $event)"
+              >
+                Раньше
+              </button>
+              <button
+                class="post-editor__button post-editor__button--secondary"
+                type="button"
+                :aria-disabled="index === activeAttachments.length - 1"
+                :aria-label="`Переместить вложение ${index + 1} позже`"
+                @click="moveAttachment(index, 1, $event)"
+              >
+                Позже
+              </button>
+            </div>
+          </li>
+        </ol>
+
+        <template v-if="removedAttachments.length">
+          <div
+            v-for="item in removedAttachments"
+            :key="item.attachment.attachment_id"
+            class="post-editor__removal"
+          >
+            <p role="status">
+              Исходное вложение {{ item.attachment.position + 1 }} будет удалено после сохранения.
+            </p>
             <button
               class="post-editor__button post-editor__button--secondary"
               type="button"
-              @click="openPicker"
+              :disabled="freeSlots <= 0"
+              :aria-label="`Отменить удаление исходного вложения ${item.attachment.position + 1}`"
+              @click="undoRemoval(item)"
             >
-              Выбрать другой файл
+              Отменить удаление
             </button>
           </div>
+          <p v-if="freeSlots <= 0" class="post-editor__hint post-editor__undo-hint">
+            Чтобы восстановить файл, освободите место.
+          </p>
         </template>
 
         <button
-          v-else
+          v-if="freeSlots > 0"
           class="post-editor__picker"
           type="button"
-          @click="openPicker"
+          @click="openPicker()"
         >
           <span class="post-editor__picker-icon" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -416,7 +547,7 @@ onBeforeUnmount(() => {
 
           <span class="post-editor__picker-copy">
             <strong>Добавить фото или видео</strong>
-            <span>Один файл · JPEG, PNG, MP4 или MPEG</span>
+            <span>JPEG, PNG, MP4 или MPEG · свободных мест: {{ freeSlots }}</span>
           </span>
 
           <svg
@@ -630,9 +761,36 @@ onBeforeUnmount(() => {
   color: var(--muted);
 }
 
+.post-editor__attachments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: start;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-editor__attachment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.post-editor__position {
+  margin-right: auto;
+}
+
+.post-editor__attachment-actions .post-editor__button {
+  padding-inline: 10px;
+}
+
 .post-editor__media-frame {
   position: relative;
-  width: min(100%, 440px);
   min-width: 0;
 }
 
@@ -698,18 +856,15 @@ onBeforeUnmount(() => {
   line-height: 1.5;
 }
 
-.post-editor__file-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
+.post-editor__undo-hint {
+  margin: 0;
+}
+
+.post-editor__file-name {
+  margin: 6px 0 0;
   color: var(--muted);
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-
-.post-editor__file-row span {
-  min-width: 0;
 }
 
 .post-editor__error {
@@ -751,7 +906,7 @@ onBeforeUnmount(() => {
   color: inherit;
 }
 
-.post-editor button:disabled {
+.post-editor button:is(:disabled, [aria-disabled='true']) {
   opacity: 0.45;
   cursor: not-allowed;
 }

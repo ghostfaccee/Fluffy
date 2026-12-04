@@ -92,6 +92,7 @@ async def build_post_response(post: Post) -> PostResponse:
             PostAttachmentResponse(
                 attachment_id = attachment.attachment_id,
                 position = attachment.position,
+                media_key = attachment.media_key,
                 media_url = media_url
             )
         )
