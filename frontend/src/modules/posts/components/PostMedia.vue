@@ -7,6 +7,14 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  attachment: {
+    type: Object,
+    required: true,
+  },
+  position: {
+    type: Number,
+    default: null,
+  },
 })
 
 const url = ref('')
@@ -15,6 +23,7 @@ const refreshing = ref(false)
 const retryError = ref('')
 const version = ref(0)
 const video = computed(() => isPostVideo(url.value))
+const attachmentNumber = computed(() => (props.position ?? props.attachment.position) + 1)
 
 const frame = ref(null)
 const player = ref(null)
@@ -49,11 +58,15 @@ function resetPlayer() {
 }
 
 watch(
-  [() => props.post.post_id, () => props.post.media_url],
-  ([, mediaUrl]) => {
+  [
+    () => props.post.post_id,
+    () => props.attachment.attachment_id,
+    () => props.attachment.media_url,
+  ],
+  ([, , mediaUrl]) => {
     generation += 1
     url.value = mediaUrl ?? ''
-    failed.value = false
+    failed.value = !mediaUrl
     refreshing.value = false
     retryError.value = ''
     version.value += 1
@@ -217,6 +230,7 @@ async function refresh() {
 
   const request = ++generation
   const id = props.post.post_id
+  const attachmentId = props.attachment.attachment_id
 
   refreshing.value = true
   retryError.value = ''
@@ -225,13 +239,15 @@ async function refresh() {
     const post = await postsApi.get(id)
     if (request !== generation) return
 
-    if (!post.media_url) {
-      url.value = ''
-      retryError.value = 'У этой публикации больше нет вложения.'
+    const attachment = post.post_attachments.find((item) => item.attachment_id === attachmentId)
+    if (!attachment?.media_url) {
+      retryError.value = attachment
+        ? 'Ссылка на вложение пока недоступна.'
+        : 'Это вложение больше не входит в публикацию.'
       return
     }
 
-    url.value = post.media_url
+    url.value = attachment.media_url
     version.value += 1
     resetPlayer()
     failed.value = false
@@ -253,17 +269,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="url || failed" class="post-media">
+  <div class="post-media">
     <div v-if="failed" class="post-media__status">
       <p role="status">
         {{
           retryError ||
-          'Не удалось открыть вложение. Ссылка могла истечь или браузер не поддерживает этот формат.'
+          (url
+            ? 'Не удалось открыть вложение. Ссылка могла истечь или браузер не поддерживает этот формат.'
+            : 'Ссылка на вложение пока недоступна.')
         }}
       </p>
 
       <button
-        v-if="url"
         class="btn btn-secondary btn-small"
         type="button"
         :disabled="refreshing"
@@ -279,7 +296,7 @@ onBeforeUnmount(() => {
         ref="player"
         class="post-media__asset post-media__asset--video"
         :src="url"
-        :aria-label="`Видео к публикации «${post.title}»`"
+        :aria-label="`Видео ${attachmentNumber} к публикации «${post.title}»`"
         playsinline
         preload="metadata"
         @click="togglePlayback"
@@ -404,7 +421,7 @@ onBeforeUnmount(() => {
       :key="`image:${version}`"
       class="post-media__asset post-media__asset--image"
       :src="url"
-      :alt="`Изображение к публикации «${post.title}»`"
+      :alt="`Изображение ${attachmentNumber} к публикации «${post.title}»`"
       loading="lazy"
       decoding="async"
       @error="onMediaError"

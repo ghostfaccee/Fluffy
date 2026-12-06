@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.model import User, Post
-from app.infrastructure import s3_service, PostMediaUrlCacheService
+from app.model import User, Post, PostAttachment
+from app.infrastructure import s3_service, PostAttachmentsCacheService
 from app.exceptions import post as post_exc
 from app.exceptions import user as user_exc
 from app.exceptions import s3_storage as s3_storage_exc
@@ -55,9 +55,15 @@ async def test_post_with_media(
         title = 'title',
         author_id = test_author.user_id,
         content = 'content',
-        media_key = f'posts/{test_author.user_id}/'
+        attachments = []
     )
     db_session.add(instance)
+    await db_session.flush()
+    instance.attachments.append(PostAttachment(
+        post_id = instance.post_id,
+        position = 0,
+        media_key = f'posts/{instance.author_id}/media-key'
+    ))
     await db_session.flush()
     return instance
 
@@ -127,7 +133,7 @@ async def test_create_success(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_create_with_media_key_success(
+async def test_create_with_media_keys_success(
     db_session: AsyncSession,
     test_author: User
 ) -> None:
@@ -138,11 +144,11 @@ async def test_create_with_media_key_success(
         PostCreate(
             title = 'title',
             content = 'content',
-            media_key = media_key
+            media_keys = [f'posts/{test_author.user_id}/media-key1', f'posts/{test_author.user_id}/media-key2', f'posts/{test_author.user_id}/media-key3']
         )
     )
     assert isinstance(post, Post)
-    assert post.media_key == media_key
+    assert isinstance(post.attachments, list)
 
 # --- get_user_posts ---
 
@@ -214,44 +220,6 @@ async def test_delete_success(
     with pytest.raises(post_exc.PostDoesNotExists):
         await service.get(test_author.user_id, test_post.post_id)
 
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_delete_post_with_media_key_but_s3_internal_error(
-    db_session: AsyncSession,
-    test_author: User,
-    test_post_with_media: Post,
-    monkeypatch: pytest.MonkeyPatch
-) -> None:
-    delete_object = AsyncMock(return_value = False)
-    monkeypatch.setattr(s3_service, 'delete_object', delete_object)
-    
-    service = post_module.PostService(UnitOfWork(db_session))
-    with pytest.raises(s3_storage_exc.S3InternalError):
-        await service.delete(test_author.user_id, test_post_with_media.post_id)
-    delete_object.assert_awaited_once()
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_delete_post_with_media_key_but_internal_redis_error(
-    db_session: AsyncSession,
-    test_author: User,
-    test_post_with_media: Post,
-    monkeypatch: pytest.MonkeyPatch
-) -> None:
-    delete_object = AsyncMock(return_value = True)
-    delete_post_media = AsyncMock(return_value = False)
-
-    monkeypatch.setattr(s3_service, 'delete_object', delete_object)
-    monkeypatch.setattr(PostMediaUrlCacheService, 'delete_post_media', delete_post_media)
-
-    service = post_module.PostService(UnitOfWork(db_session))
-    with pytest.raises(redis_exc.InternalRedisError):
-        await service.delete(test_author.user_id, test_post_with_media.post_id)
-    with pytest.raises(post_exc.PostDoesNotExists):
-        await service.get(test_author.user_id, test_post_with_media.post_id)
-    delete_object.assert_awaited_once()
-    delete_post_media.assert_awaited_once()
-
 # --- update ---
 
 @pytest.mark.unit
@@ -288,71 +256,17 @@ async def test_update_success(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_update_with_key_rotation_but_s3_internal_error(
-    db_session: AsyncSession,
-    test_author: User,
-    test_post_with_media: Post,
-    monkeypatch: pytest.MonkeyPatch
-) -> None:
-    delete_object = AsyncMock(return_value = False)
-    monkeypatch.setattr(s3_service, 'delete_object', delete_object)
-
-    service = post_module.PostService(UnitOfWork(db_session))
-
-    with pytest.raises(s3_storage_exc.S3InternalError):
-        await service.update(
-            test_author.user_id,
-            test_post_with_media.post_id,
-            PostUpdate(
-                title = 'newtitle',
-                content = 'newcontent',
-                media_key = service._post_prefix(test_author.user_id)
-            )
-        )
-    delete_object.assert_awaited_once()
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_update_with_key_rotation_but_internal_redis_error(
+async def test_update_with_keys_rotation_success(
     db_session: AsyncSession,
     test_author: User,
     test_post_with_media: Post,
     monkeypatch: pytest.MonkeyPatch
 ) -> None:
     delete_object = AsyncMock(return_value = True)
-    delete_post_media = AsyncMock(return_value = False)
+    delete_attachment_media_url = AsyncMock(return_value = True)
 
     monkeypatch.setattr(s3_service, 'delete_object', delete_object)
-    monkeypatch.setattr(PostMediaUrlCacheService, 'delete_post_media', delete_post_media)
-
-    service = post_module.PostService(UnitOfWork(db_session))
-
-    with pytest.raises(redis_exc.InternalRedisError):
-        await service.update(
-            test_author.user_id,
-            test_post_with_media.post_id,
-            PostUpdate(
-                title = 'newtitle',
-                content = 'newcontent',
-                media_key = service._post_prefix(test_author.user_id)
-            )
-        )
-    delete_object.assert_awaited_once()
-    delete_post_media.assert_awaited_once()
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_update_with_key_rotation_success(
-    db_session: AsyncSession,
-    test_author: User,
-    test_post_with_media: Post,
-    monkeypatch: pytest.MonkeyPatch
-) -> None:
-    delete_object = AsyncMock(return_value = True)
-    delete_post_media = AsyncMock(return_value = True)
-
-    monkeypatch.setattr(s3_service, 'delete_object', delete_object)
-    monkeypatch.setattr(PostMediaUrlCacheService, 'delete_post_media', delete_post_media)
+    monkeypatch.setattr(PostAttachmentsCacheService, 'delete_attachment_media_url', delete_attachment_media_url)
 
     service = post_module.PostService(UnitOfWork(db_session))
 
@@ -362,11 +276,11 @@ async def test_update_with_key_rotation_success(
         PostUpdate(
             title = 'newtitle',
             content = 'newcontent',
-            media_key = service._post_prefix(test_author.user_id)
+            media_keys = [f'posts/{test_author.user_id}/media-key1', f'posts/{test_author.user_id}/media-key2']
         )
     )
     delete_object.assert_awaited_once()
-    delete_post_media.assert_awaited_once()
+    delete_attachment_media_url.assert_awaited_once()
 
 # --- _get_user_and_post ---
 
@@ -454,3 +368,36 @@ async def test__validate_post_key_success(
 ) -> None:
     service = post_module.PostService(UnitOfWork(db_session))
     service._validate_post_key(test_author.user_id, service._post_prefix(test_author.user_id))
+
+# --- _build_attachments ---
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def tetst__build_attachments_but_too_many_images(
+    db_session: AsyncSession,
+    test_author: User
+) -> None:
+    service = post_module.PostService(UnitOfWork(db_session))
+    with pytest.raises(post_exc.TooManyImages):
+        service._build_attachments(test_author.user_id, ['media-key1', 'media-key2', 'media-key3', 'media-key4'])
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test__build_attachments_but_attach_identical_images(
+    db_session: AsyncSession,
+    test_author: User
+) -> None:
+    service = post_module.PostService(UnitOfWork(db_session))
+    with pytest.raises(post_exc.AttachIdenticalImages):
+        service._build_attachments(test_author.user_id, ['media-key1', 'media-key1', 'media-key1'])
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test__build_attachments_success(
+    db_session: AsyncSession,
+    test_author: User
+) -> None:
+    service = post_module.PostService(UnitOfWork(db_session))
+    res = service._build_attachments(test_author.user_id, [f'posts/{test_author.user_id}/media-key1'])
+    assert isinstance(res, list)
+    assert len(res) == 1

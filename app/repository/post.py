@@ -17,13 +17,18 @@ class PostRepository:
         await self.session.delete(post)
     
     async def get(self, post_id: UUID) -> Post | None:
-        return await self.session.get(Post, post_id)
+        stmt = (
+            select(Post)
+            .where(Post.post_id == post_id)
+            .options(selectinload(Post.attachments))
+        )
+        return await self.session.scalar(stmt)
 
     async def get_with_author(self, post_id: UUID) -> Post | None:
         stmt = (
             select(Post)
             .where(Post.post_id == post_id)
-            .options(selectinload(Post.author))
+            .options(selectinload(Post.author), selectinload(Post.attachments))
         )
         return await self.session.scalar(stmt)
 
@@ -31,11 +36,10 @@ class PostRepository:
         stmt = (
             select(Post)
             .where(Post.author_id == author_id)
-            .options(selectinload(Post.author))
+            .options(selectinload(Post.author), selectinload(Post.attachments))
             .order_by(Post.created_at.desc())
             .limit(limit)
             .offset(offset)
         )
         res = await self.session.execute(stmt)
         return list(res.scalars().all())
-    

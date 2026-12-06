@@ -3,10 +3,10 @@ from app.infrastructure.caching.group_avatar_url import GroupAvatarUrlCacheServi
 from app.infrastructure.caching.api_caching import CachingService
 from app.infrastructure.caching.user_music_url import UserMusicCacheService
 from app.infrastructure.caching.story_media_url import StoryMediaUrlCacheService
-from app.infrastructure.caching.post_media_url import PostMediaUrlCacheService
+from app.infrastructure.caching.post_attachments import PostAttachmentsCacheService
 
 __all__ = [
     'AvatarUrlCacheService', 'GroupAvatarUrlCacheService', 
     'CachingService', 'UserMusicCacheService', 
-    'StoryMediaUrlCacheService', 'PostMediaUrlCacheService'
+    'StoryMediaUrlCacheService', 'PostAttachmentsCacheService'
 ]

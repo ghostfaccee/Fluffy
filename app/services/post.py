@@ -1,14 +1,14 @@
 from uuid import UUID, uuid4
 
 from app.core import yaml_settings
-from app.infrastructure import s3_service, PostMediaUrlCacheService
+from app.infrastructure import s3_service, PostAttachmentsCacheService
 from app.repository import UnitOfWork
 from app.schemas import PostCreate, PostUpdate, PostMediaUploadUrl
 from app.exceptions import user as user_exc
 from app.exceptions import post as post_exc
 from app.exceptions import s3_storage as s3_storage_exc
 from app.exceptions import redis as redis_exc
-from app.model import Post, User
+from app.model import Post, User, PostAttachment
 
 class PostService:
     def __init__(self, uow: UnitOfWork) -> None:
@@ -30,13 +30,11 @@ class PostService:
         author = await self.uow.user.get(author_id)
         if author is None:
             raise user_exc.UserDoesNotExists()
-        if data.media_key is not None:
-            self._validate_post_key(author_id, data.media_key)
         post = Post(
             author_id = author_id,
             title = data.title,
             content = data.content,
-            media_key = data.media_key
+            attachments = self._build_attachments(author_id, data.media_keys)
         )
         post.author = author
         self.uow.post.add(post)
@@ -62,38 +60,53 @@ class PostService:
     async def delete(self, user_id: UUID, post_id: UUID) -> None:
         user, post = await self._get_user_and_post(user_id, post_id)
         await self._is_author(user, post)
-        presense_of_key = post.media_key
-        if presense_of_key:
-            deleted = await s3_service.delete_object(post.media_key)
-            if not deleted:
-                raise s3_storage_exc.S3InternalError()
+
+        media_keys = [
+            item.media_key for item in post.attachments
+            if item.media_key is not None
+        ]
+
         await self.uow.post.delete(post)
         await self.uow.commit()
-        if presense_of_key:
-            deleted = await PostMediaUrlCacheService.delete_post_media(post.media_key)
-            if not deleted:
-                raise redis_exc.InternalRedisError()
-    
+
+        for media_key in media_keys:
+            await PostAttachmentsCacheService.delete_attachment_media_url(media_key)
+            await s3_service.delete_object(media_key)
+
     async def update(self, user_id: UUID, post_id: UUID, data: PostUpdate) -> Post:
         user, post = await self._get_user_and_post(user_id, post_id)
         await self._is_author(user, post)
-        update_data = data.model_dump(exclude_unset = True)
-        old_key = post.media_key
-        key_rotation = 'media_key' in update_data and old_key
-        if key_rotation:
-            if update_data.get('media_key') is not None:
-                self._validate_post_key(user_id, data.media_key)
-            deleted = await s3_service.delete_object(old_key)
-            if not deleted:
-                raise s3_storage_exc.S3InternalError()
-        for key, value in update_data.items():
-            setattr(post, key, value)
+        removed_keys: set[str] = set()
+
+        if 'media_keys' in data.model_fields_set:
+            desired = self._build_attachments(user_id, data.media_keys)
+            desired_slots = {(item.position, item.media_key) for item in desired}
+
+            old_keys = {item.media_key for item in post.attachments if item.media_key is not None}
+            removed_keys = old_keys - set(data.media_keys)
+
+            obsolete = [
+                item for item in post.attachments
+                if (item.position, item.media_key) not in desired_slots
+            ]
+            for item in obsolete:
+                post.attachments.remove(item)
+            if obsolete:
+                await self.uow.session.flush()
+            kept_slots = {
+                (item.position, item.media_key) for item in post.attachments
+            }
+            post.attachments.extend(
+                item for item in desired
+                if (item.position, item.media_key) not in kept_slots
+            )
+        for field, value in data.model_dump(exclude_unset = True, exclude = {'media_keys'}).items():
+            setattr(post, field, value)
         post.author = user
         await self.uow.commit()
-        if key_rotation:
-            deleted = await PostMediaUrlCacheService.delete_post_media(old_key)
-            if not deleted:
-                raise redis_exc.InternalRedisError()
+        for media_key in removed_keys:
+            await PostAttachmentsCacheService.delete_attachment_media_url(media_key)
+            await s3_service.delete_object(media_key)
         return post
     
     # --- helpers ---
@@ -118,3 +131,14 @@ class PostService:
         prefix = self._post_prefix(author_id)
         if not key.startswith(prefix):
             raise post_exc.InvalidMediaKey()
+
+    def _build_attachments(self, author_id: UUID, media_keys: list[str]) -> list[PostAttachment]:
+        if len(media_keys) > 3:
+            raise post_exc.TooManyImages()
+        if len(set(media_keys)) != len(media_keys):
+            raise post_exc.AttachIdenticalImages()
+        attachments = []
+        for pos, key in enumerate(media_keys):
+            self._validate_post_key(author_id, key)
+            attachments.append(PostAttachment(position = pos, media_key = key))
+        return attachments

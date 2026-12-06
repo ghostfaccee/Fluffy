@@ -1,18 +1,14 @@
 import { api } from '@/shared/api/client'
 
 export const POST_MEDIA_ACCEPT = 'image/jpeg,image/png,video/mp4,video/mpeg'
+export const POST_MEDIA_LIMIT = 3
 
 const allowedMediaTypes = new Set(POST_MEDIA_ACCEPT.split(','))
 
-export function getPostMediaType(file) {
-  const type = String(file?.type ?? '').toLowerCase()
-  return allowedMediaTypes.has(type) ? type : null
-}
-
 export function validatePostMedia(file) {
-  const type = getPostMediaType(file)
+  const type = String(file?.type ?? '').toLowerCase()
 
-  if (!type) throw new Error('Выберите JPEG, PNG, MP4 или MPEG.')
+  if (!allowedMediaTypes.has(type)) throw new Error('Выберите JPEG, PNG, MP4 или MPEG.')
   if (file.size === 0) throw new Error('Выбранный файл пуст.')
 
   return type
@@ -48,9 +44,9 @@ function payload(data) {
 
   const body = { title, content }
 
-  // При редактировании текста не трогаем существующее вложение.
-  if (data.mediaKey !== undefined) {
-    body.media_key = data.mediaKey
+  // Отсутствие поля сохраняет вложения; пустой массив удаляет их все.
+  if (data.mediaKeys !== undefined) {
+    body.media_keys = data.mediaKeys
   }
 
   return body
