@@ -1,9 +1,9 @@
-from app.model import User, Group, GroupMessage, Message, Post
+from app.model import User, Group, GroupMessage, Message, Post, UserAchievement
 from app.schemas import (
     UserResponse, MessageResponse, 
     GroupResponse, GroupMessageResponse, 
     PostResponse, PostAttachmentResponse,
-    StoryResponse
+    StoryResponse, UserAchievementResponse
 )
 from app.infrastructure import (
     AvatarUrlCacheService, GroupAvatarUrlCacheService, 
@@ -121,4 +121,16 @@ async def build_story_response(story: Story) -> StoryResponse:
         created_at = story.created_at,
         expires_at = story.expires_at,
         author = author_response
+    )
+
+async def build_achievement_response(user_achievement: UserAchievement) -> UserAchievementResponse:
+    return UserAchievementResponse(
+        code = user_achievement.achievement_code,
+        title = user_achievement.achievement.title,
+        description = user_achievement.achievement.description,
+        rarity = user_achievement.achievement.rarity,
+        icon_key = user_achievement.achievement.icon_key,
+        owner_id = user_achievement.user_id,
+        owner = user_achievement.user if user_achievement.user is not None else None,
+        unlocked_at = user_achievement.unlocked_at
     )
