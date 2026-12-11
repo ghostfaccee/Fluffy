@@ -1,0 +1,30 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status, Request
+
+from app.middleware import RateLimit
+from app.services import UserAchievementService
+from app.dependencies import get_current_user_uuid, get_user_achievement_service
+from app.schemas import CreateUserAchievement, UserAchievementResponse
+from app.utils.responses import build_achievement_response
+
+router = APIRouter('/achievement', tags = ['achievements'])
+limiter = RateLimit.get_limiter()
+
+@router.post('/underground', response_model = UserAchievementService, status_code = status.HTTP_201_CREATED)
+@limiter.limit('10/minute')
+async def grant_achievement_underground(request: Request, current_user_uuid: UUID = Depends(get_current_user_uuid), service: UserAchievementService = Depends(get_user_achievement_service)) -> UserAchievementResponse:
+    achievement = await service.grant(current_user_uuid, CreateUserAchievement(code = 'underground'))
+    return build_achievement_response(achievement)
+
+@router.post('/aboveground', response_model = UserAchievementResponse, status_code = status.HTTP_201_CREATED)
+@limiter.limit('10/minute')
+async def grant_achievement_aboveground(request: Request, data: CreateUserAchievement, current_user_uuid: UUID = Depends(get_current_user_uuid), service: UserAchievementService = Depends(get_user_achievement_service)) -> UserAchievementResponse:
+    achievement = await service.grant(current_user_uuid, data)
+    return build_achievement_response(achievement)
+
+@router.get('', response_model = list[UserAchievementResponse], status_code = status.HTTP_200_OK)
+@limiter.limit('20/minute')
+async def get_achievements(request: Request, current_user_uuid: UUID = Depends(get_current_user_uuid), service: UserAchievementService = Depends(get_user_achievement_service)) -> list[UserAchievementResponse]:
+    achievements = await service.get_user_achievements(current_user_uuid)
+    return [build_achievement_response(achievement) for achievement in achievements]

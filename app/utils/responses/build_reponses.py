@@ -123,7 +123,7 @@ async def build_story_response(story: Story) -> StoryResponse:
         author = author_response
     )
 
-async def build_achievement_response(user_achievement: UserAchievement) -> UserAchievementResponse:
+def build_achievement_response(user_achievement: UserAchievement) -> UserAchievementResponse:
     return UserAchievementResponse(
         code = user_achievement.achievement_code,
         title = user_achievement.achievement.title,
