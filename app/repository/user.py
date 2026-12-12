@@ -20,3 +20,13 @@ class UserRepository:
     async def get_by_username(self, username: str) -> Optional[User]:
         result = await self.session.execute(select(User).where(User.username == username))
         return result.scalar_one_or_none()
+
+    async def get_first_user_ids(self, limit: int = 20) -> list[UUID]:
+        # will be needed to check the "early_adopter" achievement
+        stmt = (
+            select(User.user_id)
+            .order_by(User.created_at, User.user_id)
+            .limit(limit)
+        )
+        users_ids = await self.session.execute(stmt)
+        return list(users_ids.scalars().all())

@@ -40,3 +40,19 @@ class FriendshipRepository:
 
     async def delete(self, friendship: Friendship) -> None:
         await self.session.delete(friendship)
+
+    async def has_friends(self, user_id: UUID) -> bool:
+        # will be needed to check the "first_friend" achievement
+        stmt = select(
+            select(Friendship)
+            .where(
+                or_(
+                    Friendship.user_low_id == user_id,
+                    Friendship.user_high_id == user_id
+                ),
+                Friendship.status == 'accepted'
+            )
+            .exists()
+        )
+        exists = await self.session.execute(stmt)
+        return exists.scalar_one()

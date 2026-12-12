@@ -62,3 +62,13 @@ class StoryRepository:
 
     async def get_story(self, story_id: UUID) -> Story | None:
         return await self.session.get(Story, story_id)
+
+    async def has_stories(self, user_id: UUID) -> bool:
+        # will be needed to check the "storyteller" achievement
+        stmt = select(
+            select(Story.story_id)
+            .where(Story.author_id == user_id)
+            .exists()
+        )
+        exists = await self.session.execute(stmt)
+        return exists.scalar_one()

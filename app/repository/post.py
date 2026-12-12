@@ -43,3 +43,13 @@ class PostRepository:
         )
         res = await self.session.execute(stmt)
         return list(res.scalars().all())
+
+    async def has_posts(self, author_id: UUID) -> bool:
+        # will be needed to check the "blogger" achievement
+        stmt = select(
+            select(Post.post_id)
+            .where(Post.author_id == author_id)
+            .exists()
+        )
+        exists = await self.session.execute(stmt)
+        return exists.scalar_one()
