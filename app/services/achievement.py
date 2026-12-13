@@ -28,6 +28,16 @@ class UserAchievementService:
         achievements = await self.uow.user_achievement.get_user_achievements(user_id)
         return achievements
     
+    async def get_another_user_achievements(self, from_user_id: UUID, user_id: UUID) -> list[UserAchievement]:
+        from_user = await self.uow.user.get(from_user_id)
+        if from_user is None:
+            raise user_exc.UserDoesNotExists()
+        user = await self.uow.user.get(user_id)
+        if user is None:
+            raise user_exc.UserDoesNotExists()
+        achievements = await self.uow.user_achievement.get_user_achievements(user_id)
+        return achievements
+    
     async def update_user_achievements(self, user_id: UUID) -> list[UserAchievement]:
         user = await self.uow.user.get(user_id)
         if user is None:
