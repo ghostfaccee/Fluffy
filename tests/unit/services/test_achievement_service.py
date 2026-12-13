@@ -107,6 +107,50 @@ async def test_get_user_achievements_success(
     assert len(init_all_achievements) == len(user_achievements)
     assert user_achievements[0].achievement_code == init_all_achievements[0].code
 
+# === get_another_user_achievements ===
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_another_user_achievements_but_from_user_doesnt_exists(
+    db_session: AsyncSession,
+) -> None:
+    service = achievement_module.UserAchievementService(UnitOfWork(db_session))
+    with pytest.raises(user_exc.UserDoesNotExists):
+        await service.get_another_user_achievements(uuid4(), uuid4())
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_another_user_achievements_but_user_doesnt_exists(
+    db_session: AsyncSession,
+    test_user: User
+) -> None:
+    service = achievement_module.UserAchievementService(UnitOfWork(db_session))
+    with pytest.raises(user_exc.UserDoesNotExists):
+        await service.get_another_user_achievements(test_user.user_id, uuid4())
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_another_user_achievements_success(
+    db_session: AsyncSession,
+    test_user: User,
+    init_all_achievements: list[Achievement]
+) -> None:
+    user = User(
+        username = 'user',
+        name = 'user',
+        email = 'user@mail.com',
+        hashed_password = hash_password('testpass'),
+        is_active = True
+    )
+    db_session.add(user)
+    await db_session.flush()
+    service = achievement_module.UserAchievementService(UnitOfWork(db_session))
+    for ach in init_all_achievements:
+        await service.grant(user.user_id, CreateUserAchievement(code = ach.code))
+    user_achievements = await service.get_another_user_achievements(test_user.user_id, user.user_id)
+    assert len(init_all_achievements) == len(user_achievements)
+    assert user_achievements[0].achievement_code == init_all_achievements[0].code
+
 # === update_user_achievements ===
 
 @pytest.mark.unit
