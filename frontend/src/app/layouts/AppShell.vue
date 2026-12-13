@@ -45,6 +45,8 @@ const navigation = [
 ]
 
 const title = computed(() => {
+  if (route.meta.title) return route.meta.title
+
   if (route.name === 'user') {
     return 'Профиль пользователя'
   }

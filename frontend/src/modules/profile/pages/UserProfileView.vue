@@ -6,6 +6,7 @@ import { useChatStore } from '@/modules/chat/stores/chat'
 import AppShell from '@/app/layouts/AppShell.vue'
 import UserCard from '@/modules/profile/components/UserCard.vue'
 import ProfileMusic from '@/modules/profile/components/ProfileMusic.vue'
+import ProfileAchievements from '@/modules/achievements/components/ProfileAchievements.vue'
 import ProfilePosts from '@/modules/posts/components/ProfilePosts.vue'
 import ProfileStories from '@/modules/stories/components/ProfileStories.vue'
 import FriendshipButton from '@/modules/friendships/components/FriendshipButton.vue'
@@ -119,18 +120,27 @@ onBeforeUnmount(() => {
           :class="{ 'profile-overview--with-music': user.music_url }"
         >
           <section class="app-section profile-overview__main">
-            <div class="app-profile-row profile-overview__row">
-              <div class="app-profile-avatar profile-overview__avatar-column">
-                <ProfileStories
-                  :key="`${auth.user?.user_id}:${user.user_id}`"
-                  :user="user"
-                  :size="128"
-                />
-                <FriendshipList
-                  v-if="auth.user && auth.user.user_id !== user.user_id"
-                  :key="`friends:${auth.user.user_id}:${user.user_id}`"
-                  kind="accepted"
-                  :current-user-id="auth.user.user_id"
+            <div class="profile-overview__row">
+              <div class="profile-overview__rail">
+                <div class="app-profile-avatar profile-overview__avatar-card">
+                  <ProfileStories
+                    :key="`${auth.user?.user_id}:${user.user_id}`"
+                    :user="user"
+                    :size="112"
+                  />
+                  <FriendshipList
+                    v-if="auth.user && auth.user.user_id !== user.user_id"
+                    :key="`friends:${auth.user.user_id}:${user.user_id}`"
+                    kind="accepted"
+                    :current-user-id="auth.user.user_id"
+                    :profile-user-id="user.user_id"
+                    :to="{ name: 'user-friends', params: { username: user.username } }"
+                  />
+                </div>
+
+                <ProfileAchievements
+                  v-if="auth.user"
+                  :key="`${auth.user.user_id}:${user.user_id}`"
                   :profile-user-id="user.user_id"
                 />
               </div>
@@ -178,67 +188,14 @@ onBeforeUnmount(() => {
   </AppShell>
 </template>
 
+<style scoped src="../styles/profile-overview.css"></style>
+
 <style scoped>
-.profile-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
-.profile-overview--with-music {
-  grid-template-columns: minmax(0, 1fr) 290px;
-}
-
-.profile-overview__main {
-  min-width: 0;
-  margin: 0;
-}
-
-.profile-overview__row {
-  align-items: flex-start;
-}
-
-.profile-overview__avatar-column {
-  flex: 0 0 196px;
-  width: 196px;
-  min-width: 0;
-}
-
-.profile-overview__main .app-profile-info {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.profile-overview__side {
-  min-width: 0;
-}
-
 .public-profile__status {
   margin: 0;
   padding: 16px 0;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.6;
-}
-
-@media (max-width: 1100px) {
-  .profile-overview--with-music {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 600px) {
-  .profile-overview__row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .profile-overview__avatar-column {
-    flex: 0 0 auto;
-    align-self: center;
-    width: min(100%, 240px);
-  }
 }
 </style>

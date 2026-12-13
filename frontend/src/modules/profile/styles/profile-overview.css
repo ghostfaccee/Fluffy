@@ -1,0 +1,59 @@
+.profile-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.profile-overview__main {
+  container: profile-overview / inline-size;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+
+.profile-overview__row {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.profile-overview__rail {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.profile-overview__avatar-card.app-profile-avatar {
+  min-width: 0;
+  padding: 14px 12px;
+}
+
+.profile-overview__row .app-profile-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-overview__side {
+  min-width: 0;
+}
+
+@media (min-width: 1101px) {
+  .profile-overview--with-music {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+}
+
+@container profile-overview (max-width: 479px) {
+  .profile-overview__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .profile-overview__avatar-card.app-profile-avatar {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+}
