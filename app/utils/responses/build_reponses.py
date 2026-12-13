@@ -123,7 +123,11 @@ async def build_story_response(story: Story) -> StoryResponse:
         author = author_response
     )
 
-def build_achievement_response(user_achievement: UserAchievement) -> UserAchievementResponse:
+async def build_achievement_response(user_achievement: UserAchievement) -> UserAchievementResponse:
+    owner = user_achievement.user if user_achievement.user is not None else None
+    owner_response = None
+    if owner is not None:
+        owner_response = await build_user_response(owner)
     return UserAchievementResponse(
         code = user_achievement.achievement_code,
         title = user_achievement.achievement.title,
@@ -131,6 +135,6 @@ def build_achievement_response(user_achievement: UserAchievement) -> UserAchieve
         rarity = user_achievement.achievement.rarity,
         icon_key = user_achievement.achievement.icon_key,
         owner_id = user_achievement.user_id,
-        owner = user_achievement.user if user_achievement.user is not None else None,
+        owner = owner_response,
         unlocked_at = user_achievement.unlocked_at
     )
