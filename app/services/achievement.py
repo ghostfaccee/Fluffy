@@ -6,7 +6,6 @@ from app.model import UserAchievement, User
 from app.exceptions import user as user_exc
 from app.exceptions import achievement as achievement_exc
 
-# write test for this service & for auth/logout
 class UserAchievementService:
     def __init__(self, uow: UnitOfWork) -> None:
         self.uow = uow
