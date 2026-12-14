@@ -54,6 +54,9 @@ const details = computed(() => [
 
 .profile-summary--flat {
   grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .profile-summary__body {
@@ -115,7 +118,7 @@ const details = computed(() => [
 }
 
 @media (max-width: 480px) {
-  .profile-summary {
+  .profile-summary:not(.profile-summary--flat) {
     gap: 12px;
     padding: 16px;
   }

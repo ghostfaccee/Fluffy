@@ -22,6 +22,7 @@ from app.model import Post
 from app.model import Story
 from app.model import Friendship
 from app.model import PostAttachment
+from app.model import Achievement, UserAchievement
 target_metadata = Base.metadata
 # ===========
 

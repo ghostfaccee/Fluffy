@@ -8,6 +8,7 @@ from app.schemas.post import PostCreate, PostUpdate, PostResponse, PostMediaUplo
 from app.schemas.story import StoryCreate, StoryUploadRequest, StoryUploadResponse, StoryResponse
 from app.schemas.friendship import FriendshipResponse
 from app.schemas.post import PostAttachmentResponse
+from app.schemas.achievement import CreateUserAchievement, UserAchievementResponse
 
 __all__ = [
     'UserRegister', 'UserUpdate', 'PasswordUpdate', 'UserLoginRequest',
@@ -18,5 +19,6 @@ __all__ = [
     'GroupAvatarUploadRequest', 'GroupAvatarSetRequest', 'GroupMemberRoleUpdate',
     'PostCreate', 'PostUpdate', 'PostResponse', 'MusicUploadRequest', 'MusicUploadResponse',
     'MusicSetRequest', 'StoryCreate', 'StoryUploadRequest', 'StoryUploadResponse', 'StoryResponse',
-    'PostMediaUploadUrl', 'PostMediaUploadResponse', 'FriendshipResponse', 'PostAttachmentResponse'
+    'PostMediaUploadUrl', 'PostMediaUploadResponse', 'FriendshipResponse', 'PostAttachmentResponse',
+    'CreateUserAchievement', 'UserAchievementResponse'
 ]

@@ -7,6 +7,7 @@ import ProfileMusic from '@/modules/profile/components/ProfileMusic.vue'
 import { profileErrorMessage } from '@/shared/api/errors'
 import AppShell from '@/app/layouts/AppShell.vue'
 import UserAvatar from '@/shared/ui/UserAvatar.vue'
+import ProfileAchievements from '@/modules/achievements/components/ProfileAchievements.vue'
 import ProfilePosts from '@/modules/posts/components/ProfilePosts.vue'
 import ProfileStories from '@/modules/stories/components/ProfileStories.vue'
 import FriendshipList from '@/modules/friendships/components/FriendshipList.vue'
@@ -170,20 +171,21 @@ async function saveProfile() {
   <AppShell>
     <div class="container">
       <template v-if="user">
-        <div class="profile-overview">
+        <div class="profile-overview profile-overview--with-music">
           <section class="app-section profile-overview__main">
-            <div class="app-profile-row profile-overview__row">
-              <div class="app-profile-avatar profile-overview__avatar-column">
-                <ProfileStories
-                  :key="user.user_id"
-                  :user="user"
-                  :size="128"
-                />
-                <FriendshipList
-                  :key="`friends:${user.user_id}`"
-                  kind="accepted"
-                  :current-user-id="user.user_id"
-                />
+            <div class="profile-overview__row">
+              <div class="profile-overview__rail">
+                <div class="app-profile-avatar profile-overview__avatar-card">
+                  <ProfileStories :key="user.user_id" :user="user" :size="112" />
+                  <FriendshipList
+                    :key="`friends:${user.user_id}`"
+                    kind="accepted"
+                    :current-user-id="user.user_id"
+                    :to="{ name: 'my-friends' }"
+                  />
+                </div>
+
+                <ProfileAchievements :key="user.user_id" />
               </div>
 
               <div class="app-profile-info">
@@ -385,42 +387,29 @@ async function saveProfile() {
         </div>
 
         <ProfilePosts :key="user.username" :username="user.username" />
+
+        <RouterLink :to="{ name: 'void' }" class="me-easter-egg">:P</RouterLink>
       </template>
     </div>
   </AppShell>
 </template>
 
+<style scoped src="../styles/profile-overview.css"></style>
+
 <style scoped>
-.profile-overview {
+.me-easter-egg {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
-  align-items: start;
-  gap: 20px;
-  margin-bottom: 24px;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  margin-inline-start: auto;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
-.profile-overview__main {
-  min-width: 0;
-  margin: 0;
-}
-
-.profile-overview__row {
-  align-items: flex-start;
-}
-
-.profile-overview__avatar-column {
-  flex: 0 0 196px;
-  width: 196px;
-  min-width: 0;
-}
-
-.profile-overview__main .app-profile-info {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.profile-overview__side {
-  min-width: 0;
+.me-easter-egg:focus-visible {
+  color: var(--text);
 }
 
 .me-form {
@@ -472,24 +461,5 @@ async function saveProfile() {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
-}
-
-@media (max-width: 1100px) {
-  .profile-overview {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 600px) {
-  .profile-overview__row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .profile-overview__avatar-column {
-    flex: 0 0 auto;
-    align-self: center;
-    width: min(100%, 240px);
-  }
 }
 </style>

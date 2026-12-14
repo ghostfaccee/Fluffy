@@ -8,6 +8,7 @@ from app.api.v1.endpoints.group import router as group_router
 from app.api.v1.endpoints.post import router as post_router
 from app.api.v1.endpoints.story import router as story_router
 from app.api.v1.endpoints.friendship import router as friendship_router
+from app.api.v1.endpoints.achievement import router as achievement_router
 
 router = APIRouter()
 
@@ -23,3 +24,4 @@ router.include_router(group_router)
 router.include_router(post_router)
 router.include_router(story_router)
 router.include_router(friendship_router)
+router.include_router(achievement_router)

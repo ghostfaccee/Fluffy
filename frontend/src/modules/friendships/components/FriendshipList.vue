@@ -9,6 +9,8 @@ const props = defineProps({
   kind: { type: String, required: true },
   currentUserId: { type: String, required: true },
   profileUserId: { type: String, default: null },
+  to: { type: Object, default: null },
+  standalone: Boolean,
   monitor: Boolean,
 })
 const emit = defineEmits(['count-change'])
@@ -23,7 +25,7 @@ const rows = ref([])
 const loaded = ref(false)
 const loading = ref(false)
 const loadError = ref('')
-const expanded = ref(false)
+const expanded = ref(props.standalone)
 let active = true
 let revision = 0
 let timer
@@ -119,16 +121,28 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <details class="friendship-list" :class="{ 'friendship-list--compact': kind === 'accepted' }" @toggle="onToggle">
+  <RouterLink v-if="to" :to="to" class="friendship-list friendship-list__link">
+    <AppIcon name="groups" :size="18" class="friendship-list__icon" />
+    <span>Друзья</span>
+    <span v-if="loaded" class="friendship-list__count">{{ rows.length }}</span>
+    <AppIcon name="arrow" :size="14" class="friendship-list__arrow" />
+  </RouterLink>
+
+  <component
+    :is="standalone ? 'div' : 'details'"
+    v-else
+    class="friendship-list"
+    :class="{ 'friendship-list--standalone': standalone }"
+    @toggle="onToggle"
+  >
     <summary
+      v-if="!standalone"
       class="friendship-list__summary"
-      :aria-label="kind === 'accepted' ? `${copy[kind].title}${loaded ? `: ${rows.length}` : ''}` : undefined"
-      :title="kind === 'accepted' ? copy[kind].title : undefined"
     >
       <AppIcon name="groups" :size="20" class="friendship-list__icon" />
-      <span v-if="kind !== 'accepted'" class="friendship-list__title">{{ copy[kind].title }}</span>
-      <span v-if="loaded || kind === 'accepted'" class="friendship-list__count">{{ loaded ? rows.length : '–' }}</span>
-      <AppIcon v-if="kind !== 'accepted'" name="arrow" :size="16" class="friendship-list__arrow" />
+      <span class="friendship-list__title">{{ copy[kind].title }}</span>
+      <span v-if="loaded" class="friendship-list__count">{{ rows.length }}</span>
+      <AppIcon name="arrow" :size="16" class="friendship-list__arrow" />
     </summary>
 
     <div class="friendship-list__body">
@@ -191,7 +205,7 @@ onBeforeUnmount(() => {
         </tbody>
       </table>
     </div>
-  </details>
+  </component>
 </template>
 
 <style scoped>
@@ -218,11 +232,13 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.friendship-list__summary:hover {
+.friendship-list__summary:hover,
+.friendship-list__link:hover {
   background: var(--bg-soft);
 }
 
-.friendship-list__summary:focus-visible {
+.friendship-list__summary:focus-visible,
+.friendship-list__link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -232,18 +248,15 @@ onBeforeUnmount(() => {
   color: var(--muted);
 }
 
-.friendship-list--compact:not([open]) {
-  width: fit-content;
-}
-
-.friendship-list--compact .friendship-list__summary {
+.friendship-list__link {
+  display: flex;
+  align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 5px 10px;
-}
-
-.friendship-list--compact[open] .friendship-list__summary {
-  background: var(--bg-soft);
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-height: 44px;
+  padding: 4px 6px;
+  font-size: 13px;
 }
 
 .friendship-list__title {
@@ -273,6 +286,14 @@ onBeforeUnmount(() => {
 
 .friendship-list__body {
   border-top: 1px solid var(--border);
+}
+
+.friendship-list--standalone {
+  background: var(--bg-card);
+}
+
+.friendship-list--standalone .friendship-list__body {
+  border-top: 0;
 }
 
 .friendship-list__message {

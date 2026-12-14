@@ -10,7 +10,7 @@ from app.repository import UnitOfWork
 from app.services import (
     UserService, AuthService, MessageService, 
     GroupService, GroupMessageService, PostService, 
-    StoryService, FriendshipService
+    StoryService, FriendshipService, UserAchievementService
 )
 from app.utils import decode_access_token
 from app.exceptions import auth as auth_exc
@@ -41,6 +41,9 @@ async def get_story_service(uow: UnitOfWork = Depends(get_uow)) -> StoryService:
 
 async def get_frienship_service(uow: UnitOfWork = Depends(get_uow)) -> FriendshipService:
     return FriendshipService(uow)
+
+async def get_user_achievement_service(uow: UnitOfWork = Depends(get_uow)) -> UserAchievementService:
+    return UserAchievementService(uow)
 
 security = HTTPBearer()
 

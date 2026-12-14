@@ -63,6 +63,8 @@ class AuthService:
         elif status is TokenServiceReturnValues.NOT_FOUND:
             raise auth_exc.TokenNotFoundError()
         else:
+            await self.uow.user_achievement.grant(user_id, 'logout')
+            await self.uow.commit()
             return None
     
     async def verify_email(self, user_id: UUID, token: str) -> User:

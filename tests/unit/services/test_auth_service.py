@@ -7,9 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from app.services import auth as auth_module
+from app.services import achievement as achievement_module
 from app.schemas import UserLoginRequest, LoginVerifyRequest, TokenResponse
-from app.repository import UnitOfWork
-from app.model import User
+from app.repository import UnitOfWork, UserAchievementRepository
+from app.model import User, Achievement, UserAchievement
 from app.exceptions import auth as auth_exc
 from app.exceptions import redis as redis_exc
 from app.exceptions import user as user_exc
@@ -274,16 +275,52 @@ async def test_logout_with_errors(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_logout_success(
+async def test_logout_success_without_logout_achievement(
     db_session: AsyncSession,
     active_user: User,
     monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    grant = AsyncMock(return_value = None)
     delete_refresh_token = AsyncMock(return_value = TokenServiceReturnValues.SUCCESS)
+
     monkeypatch.setattr(TokenService, 'delete_refresh_token', delete_refresh_token)
+    monkeypatch.setattr(UserAchievementRepository, 'grant', grant)
+
     service = auth_module.AuthService(UnitOfWork(db_session))
     res = await service.logout(active_user.user_id)
     assert res is None
+    delete_refresh_token.assert_awaited_once()
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_logout_success_with_logout_achievement(
+    db_session: AsyncSession,
+    active_user: User,
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logout_achievement = Achievement(
+        code = 'logout',
+        title = 'Я устал.. Я ухожу..',
+        description = 'Выйти из аккаунта',
+        rarity = 'epic',
+        icon_key = 'logout'
+    )
+    db_session.add(logout_achievement)
+    await db_session.flush()
+
+    delete_refresh_token = AsyncMock(return_value = TokenServiceReturnValues.SUCCESS)
+    monkeypatch.setattr(TokenService, 'delete_refresh_token', delete_refresh_token)
+
+    auth_service = auth_module.AuthService(UnitOfWork(db_session))
+    achievement_service = achievement_module.UserAchievementService(UnitOfWork(db_session))
+
+    res = await auth_service.logout(active_user.user_id)
+    achievements: list[UserAchievement] = await achievement_service.get_user_achievements(active_user.user_id)
+
+    assert res is None
+    assert len(achievements) == 1
+    assert achievements[0].achievement_code == 'logout'
+
     delete_refresh_token.assert_awaited_once()
 
 # --- verify email ---

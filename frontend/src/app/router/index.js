@@ -9,6 +9,8 @@ import { homeRoutes } from '@/modules/home/routes'
 import { chatRoutes } from '@/modules/chat/routes'
 import { groupRoutes } from '@/modules/groups/routes'
 import { profileRoutes } from '@/modules/profile/routes'
+import { friendshipRoutes } from '@/modules/friendships/routes'
+import { achievementRoutes } from '@/modules/achievements/routes'
 import { settingsRoutes } from '@/modules/settings/routes'
 
 const router = createRouter({
@@ -22,6 +24,8 @@ const router = createRouter({
     ...chatRoutes,
     ...groupRoutes,
     ...profileRoutes,
+    ...friendshipRoutes,
+    ...achievementRoutes,
     ...settingsRoutes,
   ],
 })

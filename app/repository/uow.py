@@ -4,6 +4,7 @@ from app.repository import GroupMemberRepository, GroupMessageRepository, GroupR
 from app.repository import PostRepository
 from app.repository import StoryRepository
 from app.repository.friendship import FriendshipRepository # circular import
+from app.repository.achievement import UserAchievementRepository
 
 class UnitOfWork:
     def __init__(self, session: AsyncSession) -> None:
@@ -16,6 +17,7 @@ class UnitOfWork:
         self.group_message = GroupMessageRepository(session)
         self.story = StoryRepository(session)
         self.friendship = FriendshipRepository(session)
+        self.user_achievement = UserAchievementRepository(session)
     
     async def commit(self) -> None:
         await self.session.commit()

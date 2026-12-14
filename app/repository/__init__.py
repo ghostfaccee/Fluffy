@@ -5,9 +5,11 @@ from app.repository.post import PostRepository
 from app.repository.story import StoryRepository
 from app.repository.uow import UnitOfWork
 from app.repository.friendship import FriendshipRepository
+from app.repository.achievement import UserAchievementRepository
 
 __all__ = [
     'UserRepository', 'MessageRepository', 'UnitOfWork',
     'GroupRepository', 'GroupMessageRepository', 'GroupMemberRepository',
-    'PostRepository', 'StoryRepository', 'FriendshipRepository'
+    'PostRepository', 'StoryRepository', 'FriendshipRepository',
+    'UserAchievementRepository'
 ]
